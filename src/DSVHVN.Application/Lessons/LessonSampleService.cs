@@ -39,7 +39,8 @@ internal static class LessonSampleMapper
 /// (tạo bài Nháp mới bằng đúng cơ chế nhân bản sẵn có, <see cref="LessonService.CopyLessonAsync"/>).
 /// <list type="bullet">
 /// <item>Giáo viên chủ bài đề xuất (bài Đã xuất bản và đủ điều kiện xuất bản) và rút; sửa bài đang ở thư viện thì bài tự về chờ duyệt, lưu trữ hoặc xóa bài thì rời thư viện.</item>
-/// <item>Quản trị hệ thống duyệt, từ chối (bắt buộc lý do) hoặc gỡ; quản trị trường không dùng thư viện.</item>
+/// <item>Quản trị hệ thống duyệt, từ chối (bắt buộc lý do) hoặc gỡ. Quản trị trường xem danh sách và xem trước bài mẫu (chỉ đọc) để giới thiệu cho giáo viên của trường;
+/// chỉ giáo viên dùng được bài cho lớp.</item>
 /// <item>Thư viện chỉ hiện bài đã duyệt, Đã xuất bản, chưa xóa, lớp chưa xóa, trường chưa ngừng và còn ít nhất một di sản đang xuất bản. Người soạn hiện họ tên và tên trường, không liên hệ.</item>
 /// <item>Dùng bài mẫu cần gói hiệu lực, không tốn lượt AI; mọi thao tác đề xuất, rút, duyệt, từ chối, dùng ghi nhật ký thao tác.</item>
 /// </list>
@@ -98,12 +99,15 @@ public sealed class LessonSampleService(
         return new LessonSampleResultDto(await detailBuilder.BuildAsync(lesson, ct), Messages.LessonSampleWithdrawn.Text);
     }
 
-    // ---- Giáo viên: thư viện ----
+    // ---- Giáo viên và quản trị trường: thư viện ----
 
-    /// <summary>Thư viện bài mẫu cho giáo viên: bài đã duyệt hiện được, lọc theo cấp, khối, di sản, từ khóa trong tiêu đề; xếp mới nhất (mặc định) hoặc dùng nhiều nhất.</summary>
+    /// <summary>
+    /// Thư viện bài mẫu cho giáo viên và quản trị trường: bài đã duyệt hiện được, lọc theo cấp, khối, di sản, từ khóa trong tiêu đề; xếp mới nhất (mặc định) hoặc dùng nhiều nhất.
+    /// Với quản trị trường, nhãn "bài của tôi" luôn tắt vì quản trị trường không soạn bài.
+    /// </summary>
     public async Task<PagedResult<LessonLibraryItemDto>> ListLibraryAsync(Actor actor, LessonLibraryQuery query, CancellationToken ct)
     {
-        EnsureTeacher(actor);
+        EnsureLibraryViewer(actor);
         if (query.Level is { } level && level is < 1 or > 3)
             throw AppException.Validation("level", Messages.Invalid("Cấp", "từ 1 đến 3"));
         if (query.Grade is { } grade && grade is < SchoolClass.MinGrade or > SchoolClass.MaxGrade)
@@ -139,10 +143,13 @@ public sealed class LessonSampleService(
         return new PagedResult<LessonLibraryItemDto>(items, page.Page, page.PageSize, page.TotalItems, page.TotalPages);
     }
 
-    /// <summary>Xem trước một bài mẫu: thẻ bài, bài như học sinh thấy (không mã bài học, không tên lớp) và các bài kiểm tra sẽ chép. 404 khi bài không ở thư viện.</summary>
+    /// <summary>
+    /// Xem trước một bài mẫu (giáo viên và quản trị trường): thẻ bài, bài như học sinh thấy (không mã bài học, không tên lớp) và các bài kiểm tra sẽ chép.
+    /// 404 khi bài không ở thư viện.
+    /// </summary>
     public async Task<LessonLibraryDetailDto> GetLibraryAsync(Actor actor, long lessonId, CancellationToken ct)
     {
-        EnsureTeacher(actor);
+        EnsureLibraryViewer(actor);
         var row = await Project(LibraryLessons().Where(l => l.Id == lessonId)).SingleOrDefaultAsync(ct)
                   ?? throw AppException.NotFound(Messages.NotFound("xem bài mẫu", "bài mẫu trong thư viện"));
         var item = (await ToItemsAsync([row], actor.UserId, publishedHeritagesOnly: true, ct)).Single();
@@ -269,6 +276,12 @@ public sealed class LessonSampleService(
     private static void EnsureTeacher(Actor actor)
     {
         if (actor.Role != RoleCode.TEACHER) throw AppException.Forbidden(Messages.Forbidden);
+    }
+
+    /// <summary>Xem thư viện: giáo viên và quản trị trường.</summary>
+    private static void EnsureLibraryViewer(Actor actor)
+    {
+        if (actor.Role is not (RoleCode.TEACHER or RoleCode.ORG_ADMIN)) throw AppException.Forbidden(Messages.Forbidden);
     }
 
     private static void EnsureAdmin(Actor actor)

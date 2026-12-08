@@ -273,19 +273,20 @@ phân loại lỗi), giới hạn nhập sai mã (tua giờ), hạn mức lượ
 ## 10. Thư viện bài mẫu
 
 Bài hay của một giáo viên, sau khi **quản trị hệ thống duyệt**, vào thư viện dùng chung mọi trường; giáo viên khác xem trước rồi **dùng cho lớp của mình**. Cột mới của `lessons` (`sample_status`, `sample_requested_at`, `sample_reviewed_at`, `sample_reviewed_by`, `sample_note`,
-`source_lesson_id`) ở [co-so-du-lieu.md](co-so-du-lieu.md) mục 17. Lớp: `Application/Lessons/LessonSampleService`, `Domain/Rules/LessonSampleRules`, `Api/Controllers/TeacherLessonLibraryController`, `AdminLessonLibraryController`.
+`source_lesson_id`) ở [co-so-du-lieu.md](co-so-du-lieu.md) mục 17. Lớp: `Application/Lessons/LessonSampleService`, `Domain/Rules/LessonSampleRules`, `Api/Controllers/TeacherLessonLibraryController`, `OrgLessonLibraryController`, `AdminLessonLibraryController`.
 
 | Vai trò | Method | Đường dẫn | Nội dung | Kết quả |
 |---|---|---|---|---|
 | Giáo viên chủ bài | POST, DELETE | `/teacher/lessons/{lessonId}/sample-request` | đề xuất, rút | 200 `{ lesson, message }`; 404; 422 `BLOCKED` / `NOT_READY` |
 | Giáo viên | GET | `/teacher/lesson-library` | `level` 1-3, `grade` 1-12, `heritageId`, `keyword` (tiêu đề), `sort` = `newest` (mặc định) / `popular`, `page`, `pageSize` | 200 trang `{ id, title, schoolLevel, grade, heritages[{ id, slug, name, thumbnailUrl }], summaryExcerpt (≤ 200 ký tự), sectionCount, quizCount, authorName, schoolName, useCount, approvedAt, isMine }`; 400 |
 | Giáo viên | GET | `/teacher/lesson-library/{lessonId}` | xem trước | 200 `{ item, lesson (như học sinh thấy, không mã bài học, không tên lớp, không danh sách bài kiểm tra theo lớp gốc), quizzes[{ title, questionCount }] }`; 404 khi không ở thư viện |
+| Quản trị trường | GET | `/org/lesson-library`, `/org/lesson-library/{lessonId}` | cùng bộ lọc và cùng nội dung với giáo viên, chỉ đọc (`isMine` luôn `false`) | như hai dòng trên; không có `use` (dùng bài cho lớp là việc của giáo viên) |
 | Giáo viên | POST | `/teacher/lesson-library/{lessonId}/use` | `{ targetClassId, includeQuizzes? }` | 201 như nhân bản `{ lesson, skippedHeritages, levelNotice, message, copiedQuizzes, skippedQuestions }`; 400; 404; 422 `PLAN_REQUIRED` |
 | Quản trị hệ thống | GET | `/admin/lesson-library` | `status` = `PENDING` (mặc định, cũ nhất trước) / `APPROVED` / `REJECTED` (mới xử lý trước), `level`, `keyword`, `page`, `pageSize` | 200 trang `{ id, title, schoolLevel, grade, heritages[], authorName, schoolName, status, requestedAt, reviewedAt, note, useCount }` |
 | Quản trị hệ thống | GET | `/admin/lesson-library/{lessonId}` | xem chỉ đọc ở mọi trạng thái | 200 `{ item, lesson, quizzes[] }`; 404 |
 | Quản trị hệ thống | POST | `/admin/lesson-library/{lessonId}/approve`, `/reject` | `reject` kèm `{ note }` 1-500 ký tự | 200 `{ item, message }`; 400; 404; 422 `BLOCKED` / `NOT_READY` |
 
-Chi tiết và danh sách bài của giáo viên (`GET /teacher/lessons`, `GET /teacher/lessons/{id}`) có thêm `sample`: `null` hoặc `{ status, requestedAt, reviewedAt, note, useCount }`. Quản trị trường, học sinh nhận 403 ở mọi đường dẫn thư viện; giáo viên nhận 403 ở `/admin/lesson-library`.
+Chi tiết và danh sách bài của giáo viên (`GET /teacher/lessons`, `GET /teacher/lessons/{id}`) có thêm `sample`: `null` hoặc `{ status, requestedAt, reviewedAt, note, useCount }`. Quản trị trường chỉ xem qua `/org/lesson-library` (403 ở `/teacher/lesson-library` và `/admin/lesson-library`); học sinh nhận 403 ở mọi đường dẫn thư viện; giáo viên nhận 403 ở `/org/lesson-library` và `/admin/lesson-library`.
 
 Quy tắc:
 
@@ -319,15 +320,16 @@ Quy tắc:
 ## 12. Chủ đề chương trình (bản gọn)
 
 Giáo viên chọn di sản theo **chủ đề của chương trình môn học** đang dạy (Chương trình giáo dục phổ thông 2018, đã cập nhật theo Thông tư 17/2025/TT-BGDĐT). Dữ liệu nạp sẵn bằng migration `ThemChuDeChuongTrinh`: 40 chủ đề
-(Lịch sử và Địa lí lớp 4, lớp 5; Lịch sử lớp 10) và liên kết với di sản theo `heritages.slug` (slug chưa có trong CSDL thì bỏ qua). Hai chủ đề "Địa phương em" (`localProvince`) không gắn di sản cố định: giao diện nhắc giáo viên chọn tỉnh, thành phố của trường và giữ danh sách di sản thường.
+(Lịch sử và Địa lí lớp 4, lớp 5; Lịch sử lớp 10) và liên kết với di sản theo `heritages.slug` (slug chưa có trong CSDL thì bỏ qua). Từ 08/12/2026 hệ thống chỉ phục vụ cấp 2 và cấp 3: migration `BoChuDeChuongTrinhTieuHoc` xóa 30 chủ đề của lớp 4, lớp 5
+(kể cả hai chủ đề "Địa phương em") cùng liên kết, còn 10 chủ đề Lịch sử lớp 10; chủ đề chỉ thêm được cho khối 6-12.
 Hai bảng `curriculum_topics`, `heritage_curriculum_topics`: xem [co-so-du-lieu.md](co-so-du-lieu.md) mục 18. Mã nguồn: `Application/Curriculum`, `Api/Controllers/CurriculumTopicsControllers.cs`.
 
 | Vai trò | Method | Đường dẫn | Kết quả |
 |---|---|---|---|
-| Giáo viên | GET | `/teacher/curriculum-topics?grade=` | 200 `{ items[{ id, subject, grade, groupTitle, title, description, localProvince, heritageCount }] }`: chỉ chủ đề đang dùng, theo khối rồi thứ tự chương trình; `heritageCount` chỉ đếm di sản đang xuất bản; `grade` ngoài 1-12 thì 400 |
+| Giáo viên | GET | `/teacher/curriculum-topics?grade=` | 200 `{ items[{ id, subject, grade, groupTitle, title, description, localProvince, heritageCount }] }`: chỉ chủ đề đang dùng, theo khối rồi thứ tự chương trình; `heritageCount` chỉ đếm di sản đang xuất bản; `grade` ngoài 1-12 thì 400 (khối 1-5 hợp lệ nhưng không có chủ đề nào) |
 | Giáo viên | GET | `/teacher/curriculum-topics/{id}/heritages` | 200 `{ topic, items[thẻ di sản như danh sách công khai] }` (cấp xếp hạng cao trước, rồi theo tên); 404 khi chủ đề ngừng dùng hoặc không có |
 | Quản trị hệ thống | GET | `/admin/curriculum-topics?grade=&includeInactive=` | 200 `{ items[{ ...như trên, sortOrder, sourceUrl, isActive, heritageCount (mọi di sản chưa xóa) }] }` |
-| Quản trị hệ thống | POST, PUT | `/admin/curriculum-topics`, `/admin/curriculum-topics/{id}` | thân `{ subject, grade, groupTitle, title, description?, localProvince, sortOrder, sourceUrl? }`; 201 / 200; 400 theo trường (độ dài theo cột, `grade` 1-12, `sortOrder` 0-1.000.000); 409 trùng (khối, môn, chủ đề lớn, nội dung); 404 |
+| Quản trị hệ thống | POST, PUT | `/admin/curriculum-topics`, `/admin/curriculum-topics/{id}` | thân `{ subject, grade, groupTitle, title, description?, localProvince, sortOrder, sourceUrl? }`; 201 / 200; 400 theo trường (độ dài theo cột, `grade` 6-12, `sortOrder` 0-1.000.000); 409 trùng (khối, môn, chủ đề lớn, nội dung); 404 |
 | Quản trị hệ thống | POST | `/admin/curriculum-topics/{id}/deactivate`, `/activate` | 200 chủ đề sau khi đổi; đổi trạng thái đã có thì không ghi nhật ký |
 | Quản trị hệ thống | GET, PUT | `/admin/curriculum-topics/{id}/heritages` | GET: 200 `{ topic, items[{ id, slug, name, provinceName, status }] }` (mọi di sản chưa xóa, kể cả nháp và đã ẩn). PUT `{ heritageIds[] }` thay toàn bộ danh sách: 0-200 mã, không trùng, di sản chưa xóa (400), trả như GET |
 

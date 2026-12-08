@@ -33,8 +33,8 @@ public sealed class CurriculumTopicServiceTests : IDisposable
 
     private Task<T> Svc<T>(Func<CurriculumTopicService, Task<T>> action) => _h.Service(action);
 
-    private static CurriculumTopicRequest Req(string title = "Thăng Long - Hà Nội", int? grade = 4, string subject = "Lịch sử và Địa lí",
-        string group = "Đồng bằng Bắc Bộ", bool? local = false, int? order = 1) =>
+    private static CurriculumTopicRequest Req(string title = "Thăng Long - Hà Nội", int? grade = 7, string subject = "Lịch sử",
+        string group = "Việt Nam từ thế kỉ X đến thế kỉ XVI", bool? local = false, int? order = 1) =>
         new(subject, grade, group, title, "Mô tả", local, order, "https://example.org");
 
     private async Task<long> AddHeritageAsync(string slug, ContentStatus status, bool deleted = false) =>
@@ -47,10 +47,12 @@ public sealed class CurriculumTopicServiceTests : IDisposable
         });
 
     [Fact]
-    public void Grades_one_to_twelve_are_valid_and_the_limits_follow_the_columns()
+    public void Topics_take_grades_six_to_twelve_filters_take_any_class_grade_and_the_limits_follow_the_columns()
     {
         Assert.All(Enumerable.Range(1, 12), g => Assert.True(CurriculumRules.IsValidGrade(g)));
         Assert.All(new[] { -1, 0, 13, 100 }, g => Assert.False(CurriculumRules.IsValidGrade(g)));
+        Assert.All(Enumerable.Range(6, 7), g => Assert.True(CurriculumRules.IsValidTopicGrade(g)));
+        Assert.All(new[] { 0, 1, 4, 5, 13 }, g => Assert.False(CurriculumRules.IsValidTopicGrade(g)));
         Assert.Equal((100, 255, 255, 1000, 500, 200), (CurriculumRules.SubjectMaxLength, CurriculumRules.GroupTitleMaxLength, CurriculumRules.TitleMaxLength,
             CurriculumRules.DescriptionMaxLength, CurriculumRules.SourceUrlMaxLength, CurriculumRules.MaxHeritagesPerTopic));
     }
@@ -113,8 +115,8 @@ public sealed class CurriculumTopicServiceTests : IDisposable
             return await db.SaveChangesAsync();
         });
 
-        Assert.Equal(1, (await Svc(s => s.ListForTeacherAsync(_teacher, 4, default))).Items.Single().HeritageCount);
-        Assert.Equal(3, (await Svc(s => s.ListForAdminAsync(_admin, 4, false, default))).Items.Single().HeritageCount);
+        Assert.Equal(1, (await Svc(s => s.ListForTeacherAsync(_teacher, 7, default))).Items.Single().HeritageCount);
+        Assert.Equal(3, (await Svc(s => s.ListForAdminAsync(_admin, 7, false, default))).Items.Single().HeritageCount);
         var forTeacher = await Svc(s => s.HeritagesForTeacherAsync(_teacher, topic.Id, default));
         Assert.Equal([published], forTeacher.Items.Select(i => i.Id).ToArray());
         var forAdmin = await Svc(s => s.GetHeritagesForAdminAsync(_admin, topic.Id, default));
@@ -147,13 +149,13 @@ public sealed class CurriculumTopicServiceTests : IDisposable
     [Fact]
     public async Task Duplicates_are_compared_inside_the_same_grade_ignoring_case_and_accents_and_edits_can_keep_their_own_key()
     {
-        var first = await Svc(s => s.CreateAsync(_admin, Req("Đền Hùng", 4), default));
-        await Svc(s => s.CreateAsync(_admin, Req("Đền Hùng", 5), default));   // khối khác: không trùng
+        var first = await Svc(s => s.CreateAsync(_admin, Req("Đền Hùng", 6), default));
+        await Svc(s => s.CreateAsync(_admin, Req("Đền Hùng", 7), default));   // khối khác: không trùng
 
-        var ex = await Assert.ThrowsAsync<AppException>(() => _h.Service<CurriculumTopicService>(s => s.CreateAsync(_admin, Req("  DEN HUNG ", 4), default)));
+        var ex = await Assert.ThrowsAsync<AppException>(() => _h.Service<CurriculumTopicService>(s => s.CreateAsync(_admin, Req("  DEN HUNG ", 6), default)));
         Assert.Equal((409, MessageCodes.Duplicate), (ex.StatusCode, ex.AppMessage.Code));
 
-        var edited = await Svc(s => s.UpdateAsync(_admin, first.Id, Req("Đền Hùng", 4, order: 9), default));
+        var edited = await Svc(s => s.UpdateAsync(_admin, first.Id, Req("Đền Hùng", 6, order: 9), default));
         Assert.Equal(9, edited.SortOrder);
         Assert.Equal(2, (await Svc(s => s.ListForAdminAsync(_admin, null, true, default))).Items.Count);
     }

@@ -558,7 +558,7 @@ namespace DSVHVN.Infrastructure.Persistence.Migrations
 
                     b.ToTable("curriculum_topics", null, t =>
                         {
-                            t.HasCheckConstraint("CK_curriculum_topics_grade", "[grade] BETWEEN 1 AND 12");
+                            t.HasCheckConstraint("CK_curriculum_topics_grade", "[grade] BETWEEN 6 AND 12");
                         });
                 });
 

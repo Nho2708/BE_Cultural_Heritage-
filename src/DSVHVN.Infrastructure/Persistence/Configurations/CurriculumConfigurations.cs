@@ -1,18 +1,18 @@
-using DSVHVN.Domain.Classes;
 using DSVHVN.Domain.Curriculum;
+using DSVHVN.Domain.Rules;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace DSVHVN.Infrastructure.Persistence.Configurations;
 
-// Chủ đề chương trình môn học (bản gọn). Dữ liệu 40 chủ đề và liên kết với di sản theo slug nạp sẵn bằng chính migration tạo bảng.
+// Chủ đề chương trình môn học (bản gọn), chỉ khối 6-12. Chủ đề và liên kết với di sản theo slug nạp sẵn bằng chính migration tạo bảng; chủ đề của khối 4, 5 (tiểu học) đã bỏ bằng migration sau.
 
 internal sealed class CurriculumTopicConfiguration : IEntityTypeConfiguration<CurriculumTopic>
 {
     public void Configure(EntityTypeBuilder<CurriculumTopic> b)
     {
         b.ToTable("curriculum_topics", t => t.HasCheckConstraint("CK_curriculum_topics_grade",
-            $"[grade] BETWEEN {SchoolClass.MinGrade} AND {SchoolClass.MaxGrade}"));
+            $"[grade] BETWEEN {CurriculumRules.MinTopicGrade} AND {CurriculumRules.MaxTopicGrade}"));
         b.Property(x => x.Subject).HasMaxLength(100).IsRequired();
         b.Property(x => x.Grade).IsRequired();
         b.Property(x => x.GroupTitle).HasMaxLength(255).IsRequired();
