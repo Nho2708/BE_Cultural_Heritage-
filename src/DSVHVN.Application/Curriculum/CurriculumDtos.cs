@@ -49,7 +49,7 @@ public sealed record AdminCurriculumTopicHeritageDto(long Id, string? Slug, stri
 public sealed record AdminCurriculumTopicHeritagesDto(AdminCurriculumTopicDto Topic, IReadOnlyList<AdminCurriculumTopicHeritageDto> Items);
 
 /// <summary>
-/// Thêm hoặc sửa chủ đề: môn, khối 1-12, chủ đề lớn, nội dung, mô tả (không bắt buộc), "Địa phương em", thứ tự trong chương trình, nguồn (không bắt buộc).
+/// Thêm hoặc sửa chủ đề: môn, khối 6-12 (cấp 2 và cấp 3), chủ đề lớn, nội dung, mô tả (không bắt buộc), "Địa phương em", thứ tự trong chương trình, nguồn (không bắt buộc).
 /// Độ dài theo cột: môn 100, chủ đề lớn 255, nội dung 255, mô tả 1000, nguồn 500.
 /// </summary>
 public sealed record CurriculumTopicRequest(
@@ -72,10 +72,10 @@ public sealed class CurriculumTopicRequestValidator : AbstractValidator<Curricul
         RuleFor(x => x.Subject).RequiredText("môn học", "Môn học", CurriculumRules.SubjectMaxLength);
 
         var gradeRequired = Messages.Required("khối");
-        var gradeInvalid = Messages.Invalid("Khối", "phải là số nguyên từ 1 đến 12");
+        var gradeInvalid = Messages.Invalid("Khối", $"phải là số nguyên từ {CurriculumRules.MinTopicGrade} đến {CurriculumRules.MaxTopicGrade}");
         RuleFor(x => x.Grade).Cascade(CascadeMode.Stop)
             .NotNull().WithErrorCode(gradeRequired.Code).WithMessage(gradeRequired.Text)
-            .Must(g => CurriculumRules.IsValidGrade(g!.Value)).WithErrorCode(gradeInvalid.Code).WithMessage(gradeInvalid.Text);
+            .Must(g => CurriculumRules.IsValidTopicGrade(g!.Value)).WithErrorCode(gradeInvalid.Code).WithMessage(gradeInvalid.Text);
 
         RuleFor(x => x.GroupTitle).RequiredText("chủ đề lớn", "Chủ đề lớn", CurriculumRules.GroupTitleMaxLength);
         RuleFor(x => x.Title).RequiredText("nội dung chủ đề", "Nội dung chủ đề", CurriculumRules.TitleMaxLength);

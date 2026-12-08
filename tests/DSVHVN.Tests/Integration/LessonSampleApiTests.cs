@@ -10,13 +10,14 @@ namespace DSVHVN.Tests.Integration;
 
 /// <summary>
 /// Thư viện bài mẫu dùng chung qua HTTP: giáo viên đề xuất và rút, quản trị hệ thống duyệt hoặc từ chối, bài đang ở thư viện sửa thì tự về chờ duyệt,
-/// thư viện chỉ hiện đúng bài, dùng bài mẫu (nhân bản sang lớp của mình, kèm bài kiểm tra), quyền theo vai trò và nhật ký thao tác.
+/// thư viện chỉ hiện đúng bài, dùng bài mẫu (nhân bản sang lớp của mình, kèm bài kiểm tra), quản trị trường xem thư viện chỉ đọc, quyền theo vai trò và nhật ký thao tác.
 /// </summary>
 public sealed class LessonSampleApiTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsyncLifetime
 {
     private const string T = LessonTestKit.Teacher;
     private const string Lib = "/api/v1/teacher/lesson-library";
     private const string Adm = "/api/v1/admin/lesson-library";
+    private const string Org = "/api/v1/org/lesson-library";
 
     private readonly QuizTestKit _q = new(factory);
     private LessonTestKit L => _q.Questions.Lesson;
@@ -723,6 +724,59 @@ public sealed class LessonSampleApiTests(ApiFactory factory) : IClassFixture<Api
             var (anonymous, _) = await Http.GetAsync<object>(url);
             Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
         }
+    }
+
+    [Fact]
+    public async Task School_admins_browse_and_preview_the_library_read_only_and_other_roles_cannot_use_the_school_route()
+    {
+        var tag = Unique();
+        var s = await ApprovedAsync(2, $"Bài mẫu cho trường {tag}");
+        var pending = await SetupAsync(2, $"Bài chờ duyệt {tag}");
+        await RequestAsync(pending.Token, pending.LessonId);
+        var other = await SetupAsync(3);   // trường khác của người xem
+        var admin = await AdminTokenAsync();
+        var studentToken = await L.StudentTokenAsync(s.Token, s.ClassId);
+
+        // Quản trị trường của trường khác và của chính trường soạn bài đều thấy đúng bài đã duyệt, không có nhãn "bài của tôi", cùng nội dung với giáo viên.
+        foreach (var orgToken in new[] { other.School.OrgAdminToken, s.School.OrgAdminToken })
+        {
+            var page = await DiscoveryTestKit.Expect(Http.GetAsync<PagedResult<LessonLibraryItemDto>>($"{Org}?keyword={tag}", orgToken));
+            var item = Assert.Single(page.Items);
+            Assert.Equal((s.LessonId, false, s.School.Teacher.FullName), (item.Id, item.IsMine, item.AuthorName));
+            Assert.Equal(JsonSerializer.Serialize(Assert.Single((await LibraryAsync(other.Token, $"keyword={tag}")).Items) with { IsMine = false }), JsonSerializer.Serialize(item));
+            Assert.Equal($"{s.LessonId}", string.Join(',', (await DiscoveryTestKit.Expect(Http.GetAsync<PagedResult<LessonLibraryItemDto>>($"{Org}?keyword={tag}&level=2&grade=8", orgToken))).Items.Select(i => i.Id)));
+
+            var detail = await DiscoveryTestKit.Expect(Http.GetAsync<LessonLibraryDetailDto>($"{Org}/{s.LessonId}", orgToken));
+            Assert.Equal((s.LessonId, string.Empty), (detail.Item.Id, detail.Lesson.AccessCode));
+            Assert.DoesNotContain(s.AccessCode!, JsonSerializer.Serialize(detail));
+
+            var (res, body) = await Http.GetAsync<object>($"{Org}/{pending.LessonId}", orgToken);
+            AssertFail(res, body, HttpStatusCode.NotFound, "BLOCKED");
+            (res, _) = await Http.GetAsync<object>($"{Org}?level=4", orgToken);
+            Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+
+            // Không có đường dùng bài ở khu quản trị trường; đường của giáo viên vẫn từ chối.
+            using (var use = new HttpRequestMessage(HttpMethod.Post, $"{Org}/{s.LessonId}/use") { Content = System.Net.Http.Json.JsonContent.Create(new { targetClassId = s.ClassId }) })
+            {
+                use.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", orgToken);
+                var useRes = await Http.SendAsync(use);
+                Assert.True(useRes.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed, $"{(int)useRes.StatusCode}");
+            }
+            (res, _) = await Http.SendJsonAsync<object>(HttpMethod.Post, $"{Lib}/{s.LessonId}/use", new { targetClassId = s.ClassId }, orgToken);
+            Assert.Equal(HttpStatusCode.Forbidden, res.StatusCode);
+        }
+        Assert.Equal(0, (await LibraryAsync(s.Token, $"keyword={tag}")).Items.Single().UseCount);   // xem không tính là lượt dùng
+
+        foreach (var token in new[] { s.Token, studentToken, admin })
+        {
+            foreach (var url in new[] { Org, $"{Org}/{s.LessonId}" })
+            {
+                var (res, _) = await Http.GetAsync<object>(url, token);
+                Assert.True(res.StatusCode == HttpStatusCode.Forbidden, $"{url}: {(int)res.StatusCode}");
+            }
+        }
+        var (anonymous, _) = await Http.GetAsync<object>(Org);
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
     }
 
     [Fact]

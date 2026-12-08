@@ -73,12 +73,12 @@ public sealed class CurriculumTopicApiTests(ApiFactory factory) : IClassFixture<
         var title = "  Chủ đề thêm mới " + Unique() + "  ";
 
         var topic = await DiscoveryTestKit.Expect(Http.PostAsync<AdminCurriculumTopicDto>(Adm,
-            Body(title, 5, "Lịch sử và Địa lí", " Vùng đất Nam Bộ ", local: true, order: 7, description: "  ", sourceUrl: " https://example.org/nguon "), admin), HttpStatusCode.Created);
+            Body(title, 7, "Lịch sử", " Việt Nam từ thế kỉ X đến thế kỉ XVI ", local: true, order: 7, description: "  ", sourceUrl: " https://example.org/nguon "), admin), HttpStatusCode.Created);
 
-        Assert.Equal((title.Trim(), 5, "Lịch sử và Địa lí", "Vùng đất Nam Bộ", true, 7, true, 0, null, "https://example.org/nguon"),
+        Assert.Equal((title.Trim(), 7, "Lịch sử", "Việt Nam từ thế kỉ X đến thế kỉ XVI", true, 7, true, 0, null, "https://example.org/nguon"),
             (topic.Title, topic.Grade, topic.Subject, topic.GroupTitle, topic.LocalProvince, topic.SortOrder, topic.IsActive, topic.HeritageCount,
                 topic.Description, topic.SourceUrl));
-        Assert.Contains(await AdminListAsync(admin, "?grade=5"), t => t.Id == topic.Id);
+        Assert.Contains(await AdminListAsync(admin, "?grade=7"), t => t.Id == topic.Id);
 
         var log = Assert.Single(await AuditAsync(AuditAction.CURRICULUM_TOPIC_CREATED, topic.Id));
         Assert.Equal((AuditTargets.CurriculumTopics, ActorRole.ADMIN), (log.TargetType, log.ActorRole));
@@ -90,22 +90,23 @@ public sealed class CurriculumTopicApiTests(ApiFactory factory) : IClassFixture<
     {
         var admin = await AdminAsync();
         var title = "Thăng Long " + Unique();
-        var first = await CreateAsync(admin, 4, title, "Lịch sử và Địa lí", "Đồng bằng Bắc Bộ");
+        var first = await CreateAsync(admin, 6, title, "Lịch sử và Địa lí", "Đồng bằng Bắc Bộ");
 
-        var (res, body) = await Http.PostAsync<object>(Adm, Body(title.ToUpperInvariant(), 4, "LICH SU VA DIA LI", "dong bang bac bo"), admin);
+        var (res, body) = await Http.PostAsync<object>(Adm, Body(title.ToUpperInvariant(), 6, "LICH SU VA DIA LI", "dong bang bac bo"), admin);
         Assert.Equal((HttpStatusCode.Conflict, MessageCodes.Duplicate), (res.StatusCode, body.ErrorCode));
         Assert.Contains(title.ToUpperInvariant(), body.Errors!["title"]);
         Assert.Equal(body.Message, body.Errors["title"]);
 
-        await CreateAsync(admin, 4, title, "Lịch sử và Địa lí", "Nhóm khác");
-        await CreateAsync(admin, 5, title, "Lịch sử và Địa lí", "Đồng bằng Bắc Bộ");
-        Assert.Equal(1, (await AdminListAsync(admin, "?grade=4")).Count(t => t.Id == first.Id));
+        await CreateAsync(admin, 6, title, "Lịch sử và Địa lí", "Nhóm khác");
+        await CreateAsync(admin, 7, title, "Lịch sử và Địa lí", "Đồng bằng Bắc Bộ");
+        Assert.Equal(1, (await AdminListAsync(admin, "?grade=6")).Count(t => t.Id == first.Id));
     }
 
     [Theory]
     [InlineData("subject", "", "subject", "Vui lòng nhập môn học.")]
-    [InlineData("grade", 0, "grade", "Khối không hợp lệ: phải là số nguyên từ 1 đến 12.")]
-    [InlineData("grade", 13, "grade", "Khối không hợp lệ: phải là số nguyên từ 1 đến 12.")]
+    [InlineData("grade", 0, "grade", "Khối không hợp lệ: phải là số nguyên từ 6 đến 12.")]
+    [InlineData("grade", 5, "grade", "Khối không hợp lệ: phải là số nguyên từ 6 đến 12.")]
+    [InlineData("grade", 13, "grade", "Khối không hợp lệ: phải là số nguyên từ 6 đến 12.")]
     [InlineData("groupTitle", " ", "groupTitle", "Vui lòng nhập chủ đề lớn.")]
     [InlineData("title", "", "title", "Vui lòng nhập nội dung chủ đề.")]
     [InlineData("sortOrder", -1, "sortOrder", "Thứ tự không hợp lệ: phải là số nguyên từ 0 đến 1.000.000.")]
@@ -342,7 +343,7 @@ public sealed class CurriculumTopicApiTests(ApiFactory factory) : IClassFixture<
         var school = await _l.Classroom.SchoolAsync();
         var keep = await _l.HeritageAsync("Di sản giữ");
         var gone = await _l.HeritageAsync("Di sản bị xóa");
-        var topic = await CreateAsync(admin, 4);
+        var topic = await CreateAsync(admin, 6);
         await SetHeritagesAsync(admin, topic.Id, keep.Id, gone.Id);
 
         await factory.WithDbAsync(async db =>
@@ -351,7 +352,7 @@ public sealed class CurriculumTopicApiTests(ApiFactory factory) : IClassFixture<
             return await db.SaveChangesAsync();
         });
 
-        Assert.Equal(1, (await AdminListAsync(admin, "?grade=4")).Single(t => t.Id == topic.Id).HeritageCount);
+        Assert.Equal(1, (await AdminListAsync(admin, "?grade=6")).Single(t => t.Id == topic.Id).HeritageCount);
         Assert.Equal([keep.Id], (await DiscoveryTestKit.Expect(Http.GetAsync<AdminCurriculumTopicHeritagesDto>($"{Adm}/{topic.Id}/heritages", admin))).Items.Select(i => i.Id).ToArray());
         Assert.Equal([keep.Id], (await DiscoveryTestKit.Expect(Http.GetAsync<TeacherCurriculumTopicHeritagesDto>($"{Tea}/{topic.Id}/heritages", school.TeacherToken)))
             .Items.Select(i => i.Id).ToArray());
@@ -364,9 +365,9 @@ public sealed class CurriculumTopicApiTests(ApiFactory factory) : IClassFixture<
     {
         var admin = await AdminAsync();
         var school = await _l.Classroom.SchoolAsync();
-        var topic = await CreateAsync(admin, 3, "Địa phương em " + Unique(), group: "Địa phương em (tỉnh, thành phố)", local: true);
+        var topic = await CreateAsync(admin, 6, "Địa phương em " + Unique(), group: "Địa phương em (tỉnh, thành phố)", local: true);
 
-        var seen = (await TeacherListAsync(school.TeacherToken, 3)).Single(t => t.Id == topic.Id);
+        var seen = (await TeacherListAsync(school.TeacherToken, 6)).Single(t => t.Id == topic.Id);
 
         Assert.True(seen.LocalProvince);
         Assert.Equal(0, seen.HeritageCount);
@@ -381,7 +382,7 @@ public sealed class CurriculumTopicApiTests(ApiFactory factory) : IClassFixture<
         var admin = await AdminAsync();
         var h = await _l.HeritageAsync("Di sản có chủ đề");
         var late = await CreateAsync(admin, 8, order: 9);
-        var early = await CreateAsync(admin, 5, order: 5);
+        var early = await CreateAsync(admin, 6, order: 5);
         var off = await CreateAsync(admin, 8, order: 1);
         foreach (var t in new[] { late, early, off }) await SetHeritagesAsync(admin, t.Id, h.Id);
         await DiscoveryTestKit.Expect(Http.PostAsync<AdminCurriculumTopicDto>($"{Adm}/{off.Id}/deactivate", null, admin));
